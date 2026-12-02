@@ -27,9 +27,14 @@
   "contributes": {
     "commands": [
       {
+        "command": "antigravityIdeBrowser.selectTab",
+        "title": "IDE Browser: Select Browser Tab",
+        "icon": "$(globe)"
+      },
+      {
         "command": "antigravityIdeBrowser.newTab",
         "title": "IDE Browser: New Tab",
-        "icon": "$(globe)"
+        "icon": "$(add)"
       },
       {
         "command": "antigravityIdeBrowser.newEphemeralTab",
@@ -39,6 +44,20 @@
       {
         "command": "antigravityIdeBrowser.openUrl",
         "title": "IDE Browser: Open URL..."
+      }
+    ],
+    "menus": {
+      "commandCenter": [
+        {
+          "command": "antigravityIdeBrowser.selectTab"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "antigravityIdeBrowser.selectTab",
+        "key": "ctrl+alt+b",
+        "mac": "cmd+alt+b"
       }
     ],
     "configuration": {

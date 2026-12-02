@@ -17,6 +17,15 @@ export function activate(context: vscode.ExtensionContext): void {
     return vscode.window.activeTextEditor ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active;
   }
 
+  const statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
+  const updateStatusBar = () => {
+    statusItem.text = panels.size > 0 ? `$(globe) Browser (${panels.size})` : '$(globe) Browser';
+  };
+  statusItem.tooltip = 'Select or manage IDE Browser tabs (Ctrl+Alt+B)';
+  statusItem.command = 'antigravityIdeBrowser.selectTab';
+  updateStatusBar();
+  statusItem.show();
+
   function openPanelForTab(tab: TabState): BrowserTabPanel {
     const existing = panels.get(tab.id);
     if (existing) {
@@ -31,13 +40,109 @@ export function activate(context: vscode.ExtensionContext): void {
       getPreferredColumn(),
       (closedId) => {
         panels.delete(closedId);
+        updateStatusBar();
       },
       async (ephemeral) => {
         await openNewBrowserTab(undefined, ephemeral);
       },
     );
     panels.set(tab.id, panel);
+    updateStatusBar();
     return panel;
+  }
+
+  interface TabQuickPickItem extends vscode.QuickPickItem {
+    action: 'select' | 'new' | 'new-ephemeral' | 'open-url';
+    tab?: TabState;
+  }
+
+  async function showTabPicker(): Promise<void> {
+    const quickPick = vscode.window.createQuickPick<TabQuickPickItem>();
+    quickPick.placeholder = 'Select a browser tab';
+    quickPick.matchOnDescription = true;
+
+    const closeTabBtn: vscode.QuickInputButton = {
+      iconPath: new vscode.ThemeIcon('close'),
+      tooltip: 'Close Tab',
+    };
+    const closeAllBtn: vscode.QuickInputButton = {
+      iconPath: new vscode.ThemeIcon('close-all'),
+      tooltip: 'Close All Browser Tabs',
+    };
+
+    const loadItems = async () => {
+      const tabs = await bridge.listTabs();
+      quickPick.buttons = tabs.length > 0 ? [closeAllBtn] : [];
+
+      const tabItems: TabQuickPickItem[] = tabs.map((tab) => {
+        const icon = tab.ephemeral ? '$(shield)' : '$(globe)';
+        const inThisWindow = panels.has(tab.id);
+        return {
+          label: `${icon} ${tab.title || 'New Tab'}`,
+          description: tab.url === 'about:blank' ? '' : tab.url,
+          detail: !inThisWindow && tab.ownerWindowId && tab.ownerWindowId !== bridge.windowId ? 'Open in another window' : undefined,
+          buttons: [closeTabBtn],
+          action: 'select',
+          tab,
+        };
+      });
+
+      const items: TabQuickPickItem[] = [...tabItems];
+      if (tabItems.length > 0) {
+        items.push({ label: '', kind: vscode.QuickPickItemKind.Separator, action: 'new' });
+      }
+      items.push(
+        { label: '$(add) New IDE Browser Tab', action: 'new' },
+        { label: '$(shield) New Ephemeral (Incognito) Tab', action: 'new-ephemeral' },
+        { label: '$(link-external) Open URL...', action: 'open-url' },
+      );
+      quickPick.items = items;
+    };
+
+    await loadItems();
+
+    quickPick.onDidTriggerItemButton(async (e) => {
+      if (e.item.tab) {
+        await bridge.closeTab(e.item.tab.id);
+        panels.get(e.item.tab.id)?.closeFromDaemon();
+        panels.delete(e.item.tab.id);
+        updateStatusBar();
+        await loadItems();
+      }
+    });
+
+    quickPick.onDidTriggerButton(async (btn) => {
+      if (btn === closeAllBtn) {
+        const tabs = await bridge.listTabs();
+        for (const t of tabs) {
+          await bridge.closeTab(t.id);
+          panels.get(t.id)?.closeFromDaemon();
+          panels.delete(t.id);
+        }
+        updateStatusBar();
+        quickPick.hide();
+      }
+    });
+
+    quickPick.onDidAccept(async () => {
+      const picked = quickPick.selectedItems[0];
+      quickPick.hide();
+      if (!picked) return;
+
+      if (picked.action === 'select' && picked.tab) {
+        await bridge.ensureRunningAndConnected();
+        openPanelForTab(picked.tab);
+      } else if (picked.action === 'new') {
+        await openNewBrowserTab(undefined, false);
+      } else if (picked.action === 'new-ephemeral') {
+        await openNewBrowserTab(undefined, true);
+      } else if (picked.action === 'open-url') {
+        await vscode.commands.executeCommand('antigravityIdeBrowser.openUrl');
+      }
+    });
+
+    quickPick.onDidHide(() => quickPick.dispose());
+    quickPick.show();
   }
 
   async function openNewBrowserTab(url?: string, ephemeral = false): Promise<void> {
@@ -90,6 +195,7 @@ export function activate(context: vscode.ExtensionContext): void {
         if (tabId) {
           panels.get(tabId)?.closeFromDaemon();
           panels.delete(tabId);
+          updateStatusBar();
         }
         break;
       }
@@ -153,18 +259,15 @@ export function activate(context: vscode.ExtensionContext): void {
 
   bridge.startBackgroundPolling();
 
-  const statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
-  statusItem.text = '$(globe) Browser';
-  statusItem.tooltip = 'Open an isolated IDE Browser tab';
-  statusItem.command = 'antigravityIdeBrowser.newTab';
-  statusItem.show();
-
   context.subscriptions.push(
     statusItem,
     vscode.window.onDidChangeWindowState((state) => {
       bridge.updateFocus(state.focused);
     }),
     { dispose: () => bridge.dispose() },
+    vscode.commands.registerCommand('antigravityIdeBrowser.selectTab', async () => {
+      await showTabPicker();
+    }),
     vscode.commands.registerCommand('antigravityIdeBrowser.newTab', async () => {
       await openNewBrowserTab(undefined, false);
     }),

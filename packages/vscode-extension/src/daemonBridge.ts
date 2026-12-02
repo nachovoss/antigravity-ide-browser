@@ -268,6 +268,31 @@ export class DaemonBridge extends EventEmitter {
     this.send({ type: 'window_focus', windowId: this.windowId, focused });
   }
 
+  async listTabs(): Promise<TabState[]> {
+    const info = this.readDaemonInfo();
+    if (!info || !(await this.ping(info))) return [];
+    try {
+      const res = await fetch(`http://127.0.0.1:${info.port}/tabs`, {
+        headers: { 'x-ide-browser-token': info.token },
+        signal: AbortSignal.timeout(2000),
+      });
+      if (!res.ok) return [];
+      const data = (await res.json()) as { tabs?: TabState[] };
+      return data.tabs ?? [];
+    } catch {
+      return [];
+    }
+  }
+
+  async closeTab(tabId: string): Promise<void> {
+    const info = this.readDaemonInfo();
+    if (!info) return;
+    await fetch(`http://127.0.0.1:${info.port}/tabs/${encodeURIComponent(tabId)}`, {
+      method: 'DELETE',
+      headers: { 'x-ide-browser-token': info.token },
+    }).catch(() => {});
+  }
+
   async openTab(opts: { url?: string; ephemeral?: boolean }): Promise<TabState> {
     const info = await this.ensureRunningAndConnected();
     const res = await fetch(`http://127.0.0.1:${info.port}/tabs`, {
