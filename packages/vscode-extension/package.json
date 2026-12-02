@@ -25,6 +25,23 @@
     "package": "node esbuild.mjs && npx vsce package --no-dependencies -o antigravity-ide-browser.vsix"
   },
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "antigravityIdeBrowser",
+          "title": "IDE Browser",
+          "icon": "assets/globe.svg"
+        }
+      ]
+    },
+    "views": {
+      "antigravityIdeBrowser": [
+        {
+          "id": "antigravityIdeBrowser.tabsView",
+          "name": "Browser Tabs"
+        }
+      ]
+    },
     "commands": [
       {
         "command": "antigravityIdeBrowser.selectTab",
@@ -43,10 +60,40 @@
       },
       {
         "command": "antigravityIdeBrowser.openUrl",
-        "title": "IDE Browser: Open URL..."
+        "title": "IDE Browser: Open URL...",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "antigravityIdeBrowser.closeTreeTab",
+        "title": "Close Browser Tab",
+        "icon": "$(close)"
       }
     ],
     "menus": {
+      "view/title": [
+        {
+          "command": "antigravityIdeBrowser.newTab",
+          "when": "view == antigravityIdeBrowser.tabsView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "antigravityIdeBrowser.newEphemeralTab",
+          "when": "view == antigravityIdeBrowser.tabsView",
+          "group": "navigation@2"
+        },
+        {
+          "command": "antigravityIdeBrowser.openUrl",
+          "when": "view == antigravityIdeBrowser.tabsView",
+          "group": "navigation@3"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "antigravityIdeBrowser.closeTreeTab",
+          "when": "view == antigravityIdeBrowser.tabsView && viewItem == browserTab",
+          "group": "inline"
+        }
+      ],
       "editor/title": [
         {
           "command": "antigravityIdeBrowser.selectTab",

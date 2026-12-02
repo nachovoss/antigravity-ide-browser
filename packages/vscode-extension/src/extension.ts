@@ -26,6 +26,50 @@ export function activate(context: vscode.ExtensionContext): void {
   updateStatusBar();
   statusItem.show();
 
+  class BrowserTabTreeItem extends vscode.TreeItem {
+    constructor(readonly tab: TabState) {
+      super(tab.title || 'New Tab', vscode.TreeItemCollapsibleState.None);
+      this.description = tab.url === 'about:blank' ? '' : tab.url;
+      this.tooltip = `${tab.title || 'New Tab'}\n${tab.url}${tab.ephemeral ? ' (Incognito)' : ''}`;
+      this.iconPath = new vscode.ThemeIcon(tab.ephemeral ? 'shield' : 'globe');
+      this.contextValue = 'browserTab';
+      this.command = {
+        command: 'antigravityIdeBrowser.focusTreeTab',
+        title: 'Focus Browser Tab',
+        arguments: [tab],
+      };
+    }
+  }
+
+  class BrowserTabsTreeProvider implements vscode.TreeDataProvider<vscode.TreeItem> {
+    private readonly emitter = new vscode.EventEmitter<void>();
+    readonly onDidChangeTreeData = this.emitter.event;
+
+    refresh(): void {
+      this.emitter.fire();
+    }
+
+    getTreeItem(element: vscode.TreeItem): vscode.TreeItem {
+      return element;
+    }
+
+    async getChildren(): Promise<vscode.TreeItem[]> {
+      const tabs = await bridge.listTabs();
+      if (tabs.length === 0) {
+        const empty = new vscode.TreeItem('Open a new IDE Browser tab', vscode.TreeItemCollapsibleState.None);
+        empty.iconPath = new vscode.ThemeIcon('add');
+        empty.command = {
+          command: 'antigravityIdeBrowser.newTab',
+          title: 'New Tab',
+        };
+        return [empty];
+      }
+      return tabs.map((tab) => new BrowserTabTreeItem(tab));
+    }
+  }
+
+  const treeProvider = new BrowserTabsTreeProvider();
+
   function openPanelForTab(tab: TabState): BrowserTabPanel {
     const existing = panels.get(tab.id);
     if (existing) {
@@ -174,6 +218,7 @@ export function activate(context: vscode.ExtensionContext): void {
             }
           }
         }
+        treeProvider.refresh();
         break;
       }
       case 'tab_created': {
@@ -181,6 +226,7 @@ export function activate(context: vscode.ExtensionContext): void {
         if (tab && autoOpen && tab.ownerWindowId === bridge.windowId) {
           openPanelForTab(tab);
         }
+        treeProvider.refresh();
         break;
       }
       case 'tab_updated': {
@@ -188,6 +234,7 @@ export function activate(context: vscode.ExtensionContext): void {
         if (tab) {
           panels.get(tab.id)?.updateTab(tab);
         }
+        treeProvider.refresh();
         break;
       }
       case 'tab_closed': {
@@ -197,6 +244,7 @@ export function activate(context: vscode.ExtensionContext): void {
           panels.delete(tabId);
           updateStatusBar();
         }
+        treeProvider.refresh();
         break;
       }
       case 'frame': {
@@ -261,12 +309,28 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(
     statusItem,
+    vscode.window.registerTreeDataProvider('antigravityIdeBrowser.tabsView', treeProvider),
     vscode.window.onDidChangeWindowState((state) => {
       bridge.updateFocus(state.focused);
     }),
     { dispose: () => bridge.dispose() },
     vscode.commands.registerCommand('antigravityIdeBrowser.selectTab', async () => {
       await showTabPicker();
+    }),
+    vscode.commands.registerCommand('antigravityIdeBrowser.focusTreeTab', async (tab?: TabState) => {
+      if (tab) {
+        await bridge.ensureRunningAndConnected();
+        openPanelForTab(tab);
+      }
+    }),
+    vscode.commands.registerCommand('antigravityIdeBrowser.closeTreeTab', async (item?: BrowserTabTreeItem) => {
+      if (item?.tab) {
+        await bridge.closeTab(item.tab.id);
+        panels.get(item.tab.id)?.closeFromDaemon();
+        panels.delete(item.tab.id);
+        updateStatusBar();
+        treeProvider.refresh();
+      }
     }),
     vscode.commands.registerCommand('antigravityIdeBrowser.newTab', async () => {
       await openNewBrowserTab(undefined, false);
