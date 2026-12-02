@@ -60,6 +60,10 @@ server.tool(
       .boolean()
       .optional()
       .describe('If true, opens an isolated incognito/ephemeral tab with clean cookies/storage; otherwise uses the shared IDE persistent profile.'),
+    workspacePath: z
+      .string()
+      .optional()
+      .describe('Absolute path of the active workspace root so the tab opens in the matching Antigravity IDE window when multiple windows are open.'),
     viewport: z
       .object({
         preset: z.enum(['fit', 'desktop', 'tablet', 'mobile', 'custom']).optional(),
@@ -69,9 +73,9 @@ server.tool(
       .optional()
       .describe('Optional initial viewport preset or dimensions'),
   },
-  async ({ url, ephemeral, viewport }) => {
+  async ({ url, ephemeral, workspacePath, viewport }) => {
     try {
-      const data = await callDaemon<{ tab: TabState }>('POST', '/tabs', { url, ephemeral, viewport });
+      const data = await callDaemon<{ tab: TabState }>('POST', '/tabs', { url, ephemeral, workspacePath, viewport });
       return jsonText(data.tab);
     } catch (err) {
       return errorResult(err);

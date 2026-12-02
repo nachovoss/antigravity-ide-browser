@@ -11,6 +11,7 @@ Use the `ide_browser` MCP server tools to inspect and interact with web apps dir
 
 1. Call `browser_list_tabs` first to see if a tab is already open for the target URL (especially tabs the user opened in the IDE).
 2. If you need a new tab, call `browser_open_tab`:
+   - Always pass `workspacePath` set to the active workspace root directory so the tab opens in the exact IDE window for this conversation when multiple windows are open.
    - Leave `ephemeral` unset/`false` for normal dev work so logins and session state persist in the isolated IDE profile.
    - Set `ephemeral: true` when testing clean signups, logged-out views, or cookie-isolated flows.
 

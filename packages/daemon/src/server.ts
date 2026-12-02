@@ -98,10 +98,10 @@ export async function startDaemonServer(portOverride?: number): Promise<{ port: 
       }
     }
 
+    candidates.sort((a, b) => b.lastFocusedAt - a.lastFocusedAt);
     const focused = candidates.find((w) => w.focused);
     if (focused) return focused.windowId;
 
-    candidates.sort((a, b) => b.lastFocusedAt - a.lastFocusedAt);
     return candidates[0]?.windowId;
   }
 
@@ -382,10 +382,16 @@ export async function startDaemonServer(portOverride?: number): Promise<{ port: 
           case 'register_window':
             if (msg.windowId) {
               const now = Date.now();
+              const isFocused = Boolean(msg.focused);
+              if (isFocused) {
+                for (const other of wsWindows.values()) {
+                  other.focused = false;
+                }
+              }
               wsWindows.set(clientId, {
                 windowId: msg.windowId,
-                focused: Boolean(msg.focused),
-                lastFocusedAt: msg.focused ? now : now - 1000,
+                focused: isFocused,
+                lastFocusedAt: isFocused ? now : now - 1000,
                 workspacePaths: Array.isArray(msg.workspacePaths) ? msg.workspacePaths.filter((p) => typeof p === 'string') : [],
               });
               manager.assignOrphanTabsToWindow(msg.windowId);
@@ -395,8 +401,14 @@ export async function startDaemonServer(portOverride?: number): Promise<{ port: 
           case 'window_focus': {
             const win = wsWindows.get(clientId);
             if (win) {
-              win.focused = Boolean(msg.focused);
-              if (win.focused) win.lastFocusedAt = Date.now();
+              const isFocused = Boolean(msg.focused);
+              if (isFocused) {
+                for (const other of wsWindows.values()) {
+                  if (other !== win) other.focused = false;
+                }
+                win.lastFocusedAt = Date.now();
+              }
+              win.focused = isFocused;
             }
             break;
           }
