@@ -64,7 +64,7 @@ export function activate(context: vscode.ExtensionContext): void {
         const tabs = (msg.tabs as TabState[]) || [];
         if (autoOpen) {
           for (const tab of tabs) {
-            if (!panels.has(tab.id)) {
+            if (tab.ownerWindowId === bridge.windowId && !panels.has(tab.id)) {
               openPanelForTab(tab);
             }
           }
@@ -73,7 +73,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       case 'tab_created': {
         const tab = msg.tab as TabState | undefined;
-        if (tab && autoOpen) {
+        if (tab && autoOpen && tab.ownerWindowId === bridge.windowId) {
           openPanelForTab(tab);
         }
         break;
@@ -161,6 +161,9 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(
     statusItem,
+    vscode.window.onDidChangeWindowState((state) => {
+      bridge.updateFocus(state.focused);
+    }),
     { dispose: () => bridge.dispose() },
     vscode.commands.registerCommand('antigravityIdeBrowser.newTab', async () => {
       await openNewBrowserTab(undefined, false);

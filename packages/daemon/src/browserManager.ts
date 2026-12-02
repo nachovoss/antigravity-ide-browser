@@ -39,6 +39,7 @@ export interface OpenTabOptions {
   ephemeral?: boolean;
   viewport?: { width?: number; height?: number; preset?: ViewportPreset };
   actor?: 'agent' | 'user';
+  ownerWindowId?: string;
 }
 
 export class BrowserManager extends EventEmitter {
@@ -155,6 +156,7 @@ export class BrowserManager extends EventEmitter {
     viewport: ViewportState,
     ownContext?: BrowserContext,
     reusedInitialPage = false,
+    ownerWindowId?: string,
   ): Promise<TabController> {
     const id = crypto.randomBytes(6).toString('hex');
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
@@ -162,6 +164,7 @@ export class BrowserManager extends EventEmitter {
 
     const state: TabState = {
       id,
+      ownerWindowId,
       ephemeral,
       url: page.url() || 'about:blank',
       title: 'New Tab',
@@ -299,7 +302,7 @@ export class BrowserManager extends EventEmitter {
     });
 
     page.on('popup', (popup) => {
-      void this.registerPage(popup, ctrl.state.ephemeral, { ...ctrl.state.viewport });
+      void this.registerPage(popup, ctrl.state.ephemeral, { ...ctrl.state.viewport }, undefined, false, ctrl.state.ownerWindowId);
     });
 
     page.on('close', () => {
@@ -388,6 +391,14 @@ export class BrowserManager extends EventEmitter {
     return Array.from(this.tabs.values()).map((c) => ({ ...c.state }));
   }
 
+  assignOrphanTabsToWindow(windowId: string): void {
+    for (const ctrl of this.tabs.values()) {
+      if (!ctrl.state.ownerWindowId) {
+        ctrl.state.ownerWindowId = windowId;
+      }
+    }
+  }
+
   async openTab(opts: OpenTabOptions = {}): Promise<TabState> {
     const ephemeral = Boolean(opts.ephemeral);
     const viewport = this.resolveViewport(opts.viewport);
@@ -411,7 +422,7 @@ export class BrowserManager extends EventEmitter {
       }
     }
 
-    const ctrl = await this.registerPage(page, ephemeral, viewport, ownContext, reusedInitial);
+    const ctrl = await this.registerPage(page, ephemeral, viewport, ownContext, reusedInitial, opts.ownerWindowId);
     if (opts.url) {
       await this.navigate(ctrl.state.id, opts.url, opts.actor);
     }

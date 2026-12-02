@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,6 +11,7 @@ export type ViewportPreset = 'fit' | 'desktop' | 'tablet' | 'mobile' | 'custom';
 
 export interface TabState {
   id: string;
+  ownerWindowId?: string;
   ephemeral: boolean;
   url: string;
   title: string;
@@ -82,6 +84,7 @@ const DAEMON_FILE = path.join(APP_DATA_DIR, 'daemon.json');
 const CONFIG_FILE = path.join(APP_DATA_DIR, 'config.json');
 
 export class DaemonBridge extends EventEmitter {
+  readonly windowId = crypto.randomBytes(6).toString('hex');
   private ws: WebSocket | null = null;
   private info: DaemonInfo | null = null;
   private pollTimer: NodeJS.Timeout | null = null;
@@ -220,6 +223,15 @@ export class DaemonBridge extends EventEmitter {
       ws.once('open', () => {
         this.connecting = false;
         this.ws = ws;
+        const workspacePaths = (vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath);
+        ws.send(
+          JSON.stringify({
+            type: 'register_window',
+            windowId: this.windowId,
+            focused: vscode.window.state.focused,
+            workspacePaths,
+          }),
+        );
         for (const tabId of this.subscribedTabs) {
           ws.send(JSON.stringify({ type: 'subscribe_tab', tabId }));
         }
@@ -252,6 +264,10 @@ export class DaemonBridge extends EventEmitter {
     });
   }
 
+  updateFocus(focused: boolean): void {
+    this.send({ type: 'window_focus', windowId: this.windowId, focused });
+  }
+
   async openTab(opts: { url?: string; ephemeral?: boolean }): Promise<TabState> {
     const info = await this.ensureRunningAndConnected();
     const res = await fetch(`http://127.0.0.1:${info.port}/tabs`, {
@@ -261,7 +277,7 @@ export class DaemonBridge extends EventEmitter {
         'x-ide-browser-token': info.token,
         'x-actor': 'user',
       },
-      body: JSON.stringify(opts),
+      body: JSON.stringify({ ...opts, ownerWindowId: this.windowId }),
     });
     const data = (await res.json()) as { tab?: TabState; error?: string };
     if (!res.ok || !data.tab) {

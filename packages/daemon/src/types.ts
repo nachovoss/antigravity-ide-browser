@@ -8,6 +8,7 @@ export interface ViewportState {
 
 export interface TabState {
   id: string;
+  ownerWindowId?: string;
   ephemeral: boolean;
   url: string;
   title: string;

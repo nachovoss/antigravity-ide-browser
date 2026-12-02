@@ -9,6 +9,9 @@ import type { KeyInputEvent, MouseInputEvent, ViewportPreset } from './types.js'
 interface WsMessage {
   type: string;
   tabId?: string;
+  windowId?: string;
+  focused?: boolean;
+  workspacePaths?: string[];
   url?: string;
   ephemeral?: boolean;
   enabled?: boolean;
@@ -18,6 +21,13 @@ interface WsMessage {
   text?: string;
   mouse?: MouseInputEvent;
   key?: KeyInputEvent;
+}
+
+interface ConnectedWindow {
+  windowId: string;
+  focused: boolean;
+  lastFocusedAt: number;
+  workspacePaths: string[];
 }
 
 function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
@@ -63,6 +73,37 @@ export async function startDaemonServer(portOverride?: number): Promise<{ port: 
   const manager = new BrowserManager();
   const wsClients = new Map<string, WebSocket>();
   const tabSubscriptions = new Map<string, Set<string>>();
+  const wsWindows = new Map<string, ConnectedWindow>();
+
+  function normalizeFsPath(p: string): string {
+    return p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+  }
+
+  function resolveTargetWindowId(requestedWindowId?: string, workspacePath?: string): string | undefined {
+    if (requestedWindowId) return requestedWindowId;
+    const windows = Array.from(wsWindows.values());
+    if (windows.length === 0) return undefined;
+
+    let candidates = windows;
+    if (workspacePath) {
+      const target = normalizeFsPath(workspacePath);
+      const matched = windows.filter((w) =>
+        w.workspacePaths.some((wp) => {
+          const norm = normalizeFsPath(wp);
+          return target === norm || target.startsWith(`${norm}/`) || norm.startsWith(`${target}/`);
+        }),
+      );
+      if (matched.length > 0) {
+        candidates = matched;
+      }
+    }
+
+    const focused = candidates.find((w) => w.focused);
+    if (focused) return focused.windowId;
+
+    candidates.sort((a, b) => b.lastFocusedAt - a.lastFocusedAt);
+    return candidates[0]?.windowId;
+  }
 
   function broadcast(eventType: string, payload: Record<string, unknown>, onlySubscribedToTabId?: string): void {
     const raw = JSON.stringify({ type: eventType, ...payload });
@@ -113,11 +154,20 @@ export async function startDaemonServer(portOverride?: number): Promise<{ port: 
 
       if (method === 'POST' && pathname === '/tabs') {
         const body = await readJsonBody(req);
+        const requestedWindowId = typeof body.ownerWindowId === 'string' ? body.ownerWindowId : undefined;
+        const workspacePath =
+          typeof body.workspacePath === 'string'
+            ? body.workspacePath
+            : typeof req.headers['x-workspace-path'] === 'string'
+              ? req.headers['x-workspace-path']
+              : undefined;
+        const ownerWindowId = resolveTargetWindowId(requestedWindowId, workspacePath);
         const tab = await manager.openTab({
           url: typeof body.url === 'string' ? body.url : undefined,
           ephemeral: Boolean(body.ephemeral),
           viewport: body.viewport as { width?: number; height?: number; preset?: ViewportPreset } | undefined,
           actor,
+          ownerWindowId,
         });
         sendJson(res, 200, { tab });
         return;
@@ -329,6 +379,27 @@ export async function startDaemonServer(portOverride?: number): Promise<{ port: 
       try {
         const subs = tabSubscriptions.get(clientId)!;
         switch (msg.type) {
+          case 'register_window':
+            if (msg.windowId) {
+              const now = Date.now();
+              wsWindows.set(clientId, {
+                windowId: msg.windowId,
+                focused: Boolean(msg.focused),
+                lastFocusedAt: msg.focused ? now : now - 1000,
+                workspacePaths: Array.isArray(msg.workspacePaths) ? msg.workspacePaths.filter((p) => typeof p === 'string') : [],
+              });
+              manager.assignOrphanTabsToWindow(msg.windowId);
+              ws.send(JSON.stringify({ type: 'init', tabs: manager.listTabs() }));
+            }
+            break;
+          case 'window_focus': {
+            const win = wsWindows.get(clientId);
+            if (win) {
+              win.focused = Boolean(msg.focused);
+              if (win.focused) win.lastFocusedAt = Date.now();
+            }
+            break;
+          }
           case 'subscribe_tab':
             if (msg.tabId) {
               subs.add(msg.tabId);
@@ -415,6 +486,7 @@ export async function startDaemonServer(portOverride?: number): Promise<{ port: 
               url: msg.url,
               ephemeral: msg.ephemeral,
               actor: 'user',
+              ownerWindowId: wsWindows.get(clientId)?.windowId,
             });
             break;
           case 'close_tab':
@@ -436,6 +508,7 @@ export async function startDaemonServer(portOverride?: number): Promise<{ port: 
     ws.on('close', () => {
       wsClients.delete(clientId);
       tabSubscriptions.delete(clientId);
+      wsWindows.delete(clientId);
       manager.unsubscribeClientFromAll(clientId);
     });
   });
