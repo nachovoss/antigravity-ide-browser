@@ -105,19 +105,29 @@ export async function startDaemonServer(portOverride?: number): Promise<{ port: 
     return candidates[0]?.windowId;
   }
 
-  function broadcast(eventType: string, payload: Record<string, unknown>, onlySubscribedToTabId?: string): void {
+  function broadcast(
+    eventType: string,
+    payload: Record<string, unknown>,
+    opts?: { onlySubscribedToTabId?: string; onlyWindowId?: string },
+  ): void {
     const raw = JSON.stringify({ type: eventType, ...payload });
     for (const [clientId, ws] of wsClients.entries()) {
       if (ws.readyState !== WebSocket.OPEN) continue;
-      if (onlySubscribedToTabId) {
+      if (opts?.onlySubscribedToTabId) {
         const subs = tabSubscriptions.get(clientId);
-        if (!subs || !subs.has(onlySubscribedToTabId)) continue;
+        if (!subs || !subs.has(opts.onlySubscribedToTabId)) continue;
+      }
+      if (opts?.onlyWindowId) {
+        const win = wsWindows.get(clientId);
+        if (!win || win.windowId !== opts.onlyWindowId) continue;
       }
       ws.send(raw);
     }
   }
 
-  manager.on('tab_created', (p) => broadcast('tab_created', p));
+  manager.on('tab_created', (p: { tab: { ownerWindowId?: string } }) => {
+    broadcast('tab_created', p, p.tab.ownerWindowId ? { onlyWindowId: p.tab.ownerWindowId } : undefined);
+  });
   manager.on('tab_updated', (p) => broadcast('tab_updated', p));
   manager.on('tab_closed', (p) => broadcast('tab_closed', p));
   manager.on('console', (p) => broadcast('console', p));
@@ -125,7 +135,7 @@ export async function startDaemonServer(portOverride?: number): Promise<{ port: 
   manager.on('agent_activity', (p) => broadcast('agent_activity', p));
   manager.on('element_picked', (p) => broadcast('element_picked', p));
   manager.on('frame', (p: { tabId: string; data: string; metadata: Record<string, unknown> }) => {
-    broadcast('frame', p, p.tabId);
+    broadcast('frame', p, { onlySubscribedToTabId: p.tabId });
   });
 
   const server = http.createServer(async (req, res) => {
@@ -366,8 +376,6 @@ export async function startDaemonServer(portOverride?: number): Promise<{ port: 
     wsClients.set(clientId, ws);
     tabSubscriptions.set(clientId, new Set());
 
-    ws.send(JSON.stringify({ type: 'init', tabs: manager.listTabs() }));
-
     ws.on('message', async (rawData) => {
       let msg: WsMessage;
       try {
@@ -395,7 +403,8 @@ export async function startDaemonServer(portOverride?: number): Promise<{ port: 
                 workspacePaths: Array.isArray(msg.workspacePaths) ? msg.workspacePaths.filter((p) => typeof p === 'string') : [],
               });
               manager.assignOrphanTabsToWindow(msg.windowId);
-              ws.send(JSON.stringify({ type: 'init', tabs: manager.listTabs() }));
+              const ownedTabs = manager.listTabs().filter((t) => t.ownerWindowId === msg.windowId);
+              ws.send(JSON.stringify({ type: 'init', tabs: ownedTabs }));
             }
             break;
           case 'window_focus': {

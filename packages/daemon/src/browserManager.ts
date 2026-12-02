@@ -521,6 +521,17 @@ export class BrowserManager extends EventEmitter {
     if (ctrl.subscribers.size === 1 && !ctrl.screencastRunning) {
       await this.startScreencast(ctrl);
     }
+    try {
+      const shot = (await ctrl.cdp.send('Page.captureScreenshot', {
+        format: 'jpeg',
+        quality: 82,
+      })) as { data?: string };
+      if (shot?.data && ctrl.subscribers.size > 0) {
+        this.emit('frame', { tabId, data: shot.data, metadata: {} });
+      }
+    } catch {
+      // ignore if page is mid-navigation
+    }
   }
 
   async unsubscribeScreencast(tabId: string, subscriberId: string): Promise<void> {
