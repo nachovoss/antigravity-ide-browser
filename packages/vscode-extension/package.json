@@ -47,6 +47,12 @@
       }
     ],
     "menus": {
+      "editor/title": [
+        {
+          "command": "antigravityIdeBrowser.selectTab",
+          "group": "navigation"
+        }
+      ],
       "commandCenter": [
         {
           "command": "antigravityIdeBrowser.selectTab"
