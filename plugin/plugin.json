@@ -1,0 +1,16 @@
+{
+  "name": "ide-browser",
+  "displayName": "IDE Browser",
+  "version": "0.1.0",
+  "description": "Isolated Chromium browser tabs inside Antigravity IDE shared with the coding agent via MCP, keeping your personal Chrome untouched.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "nachovoss"
+  },
+  "repository": "https://github.com/nachovoss/antigravity-ide-browser",
+  "suggestedPrompts": [
+    "Open http://localhost:3000 in an IDE browser tab and check for console or network errors",
+    "Inspect the element I just picked in the IDE browser tab and fix its styling or behavior",
+    "Test the signup flow in a fresh incognito IDE browser tab across desktop and mobile viewports"
+  ]
+}

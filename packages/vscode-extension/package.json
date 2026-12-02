@@ -1,0 +1,73 @@
+{
+  "name": "antigravity-ide-browser",
+  "displayName": "Antigravity IDE Browser",
+  "description": "Isolated Chromium browser tabs inside Antigravity IDE shared with the coding agent via MCP.",
+  "version": "0.1.0",
+  "publisher": "nachovoss",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nachovoss/antigravity-ide-browser"
+  },
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "package": "node esbuild.mjs && npx vsce package --no-dependencies -o antigravity-ide-browser.vsix"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "antigravityIdeBrowser.newTab",
+        "title": "IDE Browser: New Tab",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "antigravityIdeBrowser.newEphemeralTab",
+        "title": "IDE Browser: New Ephemeral (Incognito) Tab",
+        "icon": "$(shield)"
+      },
+      {
+        "command": "antigravityIdeBrowser.openUrl",
+        "title": "IDE Browser: Open URL..."
+      }
+    ],
+    "configuration": {
+      "title": "Antigravity IDE Browser",
+      "properties": {
+        "antigravityIdeBrowser.autoOpenAgentTabs": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically open an Editor Tab in the IDE whenever the agent opens a new browser tab."
+        },
+        "antigravityIdeBrowser.defaultUrl": {
+          "type": "string",
+          "default": "http://localhost:3000",
+          "description": "Default URL when opening a new IDE browser tab."
+        },
+        "antigravityIdeBrowser.daemonScript": {
+          "type": "string",
+          "default": "",
+          "description": "Optional override path to the antigravity-ide-browser daemon entry script."
+        }
+      }
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "@types/vscode": "^1.95.0",
+    "@types/ws": "^8.18.0",
+    "@vscode/vsce": "^3.3.2",
+    "esbuild": "^0.25.0",
+    "ws": "^8.18.1"
+  }
+}

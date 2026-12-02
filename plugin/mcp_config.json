@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ide_browser": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/dist/mcp-server.js"]
+    }
+  }
+}
