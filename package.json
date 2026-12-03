@@ -2,6 +2,11 @@
   "name": "antigravity-ide-browser",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nachovoss/antigravity-ide-browser"
+  },
   "description": "Isolated Chromium browser tabs inside Antigravity IDE / VS Code shared with the Antigravity coding agent via MCP.",
   "workspaces": [
     "packages/*"
