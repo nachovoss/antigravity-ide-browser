@@ -429,8 +429,12 @@ export function buildWebviewHtml(initialTab: TabState): string {
       stage.classList.toggle('fit-mode', preset === 'fit');
 
       if (tabState.viewport) {
-        canvas.width = tabState.viewport.width;
-        canvas.height = tabState.viewport.height;
+        if (canvas.width !== tabState.viewport.width) {
+          canvas.width = tabState.viewport.width;
+        }
+        if (canvas.height !== tabState.viewport.height) {
+          canvas.height = tabState.viewport.height;
+        }
       }
     }
 

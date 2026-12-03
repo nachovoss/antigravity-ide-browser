@@ -294,11 +294,19 @@ export class BrowserManager extends EventEmitter {
 
     page.on('domcontentloaded', () => {
       void this.refreshNavigationState(ctrl);
+      if (ctrl.subscribers.size > 0) {
+        if (!ctrl.screencastRunning) void this.startScreencast(ctrl);
+        void this.captureAndEmitFrame(ctrl);
+      }
     });
 
     page.on('load', () => {
       ctrl.state.loading = false;
       void this.refreshNavigationState(ctrl);
+      if (ctrl.subscribers.size > 0) {
+        if (!ctrl.screencastRunning) void this.startScreencast(ctrl);
+        void this.captureAndEmitFrame(ctrl);
+      }
     });
 
     page.on('popup', (popup) => {
@@ -514,24 +522,29 @@ export class BrowserManager extends EventEmitter {
     });
   }
 
-  async subscribeScreencast(tabId: string, subscriberId: string): Promise<void> {
-    const ctrl = this.tabs.get(tabId);
-    if (!ctrl || ctrl.closing) return;
-    ctrl.subscribers.add(subscriberId);
-    if (ctrl.subscribers.size === 1 && !ctrl.screencastRunning) {
-      await this.startScreencast(ctrl);
-    }
+  private async captureAndEmitFrame(ctrl: TabController): Promise<void> {
+    if (ctrl.closing || ctrl.page.isClosed() || ctrl.subscribers.size === 0) return;
     try {
       const shot = (await ctrl.cdp.send('Page.captureScreenshot', {
         format: 'jpeg',
         quality: 82,
       })) as { data?: string };
-      if (shot?.data && ctrl.subscribers.size > 0) {
-        this.emit('frame', { tabId, data: shot.data, metadata: {} });
+      if (shot?.data && ctrl.subscribers.size > 0 && !ctrl.closing) {
+        this.emit('frame', { tabId: ctrl.state.id, data: shot.data, metadata: {} });
       }
     } catch {
       // ignore if page is mid-navigation
     }
+  }
+
+  async subscribeScreencast(tabId: string, subscriberId: string): Promise<void> {
+    const ctrl = this.tabs.get(tabId);
+    if (!ctrl || ctrl.closing) return;
+    ctrl.subscribers.add(subscriberId);
+    if (!ctrl.screencastRunning) {
+      await this.startScreencast(ctrl);
+    }
+    await this.captureAndEmitFrame(ctrl);
   }
 
   async unsubscribeScreencast(tabId: string, subscriberId: string): Promise<void> {
@@ -596,6 +609,9 @@ export class BrowserManager extends EventEmitter {
         await ctrl.page.setViewportSize({ width: next.width, height: next.height });
         if (wasRunning && ctrl.subscribers.size > 0) await this.startScreencast(ctrl);
         this.emit('tab_updated', { tab: { ...ctrl.state } });
+        if (ctrl.subscribers.size > 0) {
+          void this.captureAndEmitFrame(ctrl);
+        }
       }
       return { ...ctrl.state };
     });

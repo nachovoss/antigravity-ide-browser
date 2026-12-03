@@ -22,6 +22,8 @@ export class BrowserTabPanel {
   private closedByDaemon = false;
   private disposed = false;
   private subscribed = false;
+  private webviewReady = false;
+  private lastFrame?: string;
 
   constructor(
     tab: TabState,
@@ -48,7 +50,9 @@ export class BrowserTabPanel {
 
     this.panel.onDidChangeViewState((e) => {
       if (e.webviewPanel.visible) {
-        this.ensureSubscribed();
+        if (this.webviewReady) {
+          this.ensureSubscribed();
+        }
       } else {
         this.ensureUnsubscribed();
       }
@@ -77,6 +81,9 @@ export class BrowserTabPanel {
   private ensureSubscribed(): void {
     if (!this.subscribed && !this.disposed) {
       this.subscribed = true;
+      if (this.lastFrame && this.webviewReady) {
+        void this.panel.webview.postMessage({ type: 'frame', data: this.lastFrame });
+      }
       this.bridge.subscribeTab(this.tabId);
     }
   }
@@ -91,8 +98,13 @@ export class BrowserTabPanel {
   private async handleWebviewMessage(msg: WebviewIncomingMessage): Promise<void> {
     switch (msg.type) {
       case 'ready':
+        this.webviewReady = true;
+        if (this.lastFrame) {
+          void this.panel.webview.postMessage({ type: 'frame', data: this.lastFrame });
+        }
         if (this.panel.visible) {
-          this.ensureSubscribed();
+          this.subscribed = true;
+          this.bridge.subscribeTab(this.tabId);
         }
         break;
       case 'navigate':
@@ -184,7 +196,8 @@ export class BrowserTabPanel {
   }
 
   pushFrame(data: string): void {
-    if (this.disposed || !this.panel.visible) return;
+    this.lastFrame = data;
+    if (this.disposed || !this.panel.visible || !this.webviewReady) return;
     void this.panel.webview.postMessage({ type: 'frame', data });
   }
 
