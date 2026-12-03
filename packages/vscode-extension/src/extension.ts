@@ -302,6 +302,13 @@ export function activate(context: vscode.ExtensionContext): void {
         }
         break;
       }
+      case 'clipboard_write': {
+        const text = msg.text as string | undefined;
+        if (typeof text === 'string' && text.length > 0) {
+          void vscode.env.clipboard.writeText(text);
+        }
+        break;
+      }
     }
   });
 

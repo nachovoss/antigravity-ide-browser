@@ -124,6 +124,19 @@ export class BrowserTabPanel {
           this.bridge.send({ type: 'paste', tabId: this.tabId, text: msg.text });
         }
         break;
+      case 'request_paste': {
+        const text = await vscode.env.clipboard.readText();
+        if (text) {
+          this.bridge.send({ type: 'paste', tabId: this.tabId, text });
+        }
+        break;
+      }
+      case 'request_copy':
+        this.bridge.send({ type: 'copy', tabId: this.tabId });
+        break;
+      case 'request_cut':
+        this.bridge.send({ type: 'cut', tabId: this.tabId });
+        break;
       case 'resize':
         if (msg.width && msg.height) {
           this.bridge.send({ type: 'resize', tabId: this.tabId, width: msg.width, height: msg.height });

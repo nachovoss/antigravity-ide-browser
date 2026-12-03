@@ -467,6 +467,15 @@ export async function startDaemonServer(portOverride?: number): Promise<{ port: 
               await manager.insertText(msg.tabId, msg.text);
             }
             break;
+          case 'copy':
+          case 'cut':
+            if (msg.tabId) {
+              const text = await manager.copySelection(msg.tabId, msg.type === 'cut');
+              if (text) {
+                ws.send(JSON.stringify({ type: 'clipboard_write', tabId: msg.tabId, text }));
+              }
+            }
+            break;
           case 'resize':
             if (msg.tabId && msg.width && msg.height) {
               await manager.setViewport(msg.tabId, {

@@ -655,12 +655,23 @@ export class BrowserManager extends EventEmitter {
     }
 
     const modifiers = event.modifiers ?? 0;
+    const hasAccel = (modifiers & 2) !== 0 || (modifiers & 4) !== 0; // ctrl or meta
+    const hasAlt = (modifiers & 1) !== 0;
+    const hasShift = (modifiers & 8) !== 0;
+    const lowerKey = event.key.toLowerCase();
+
+    let commands: string[] | undefined;
+    if (event.type === 'keyDown' && hasAccel && !hasAlt) {
+      if (lowerKey === 'a') commands = ['selectAll'];
+      else if (lowerKey === 'z') commands = hasShift ? ['redo'] : ['undo'];
+      else if (lowerKey === 'y') commands = ['redo'];
+    }
+
     const isPrintable =
       event.type === 'keyDown' &&
       event.key.length === 1 &&
-      (modifiers & 2) === 0 && // no ctrl
-      (modifiers & 4) === 0 && // no meta
-      (modifiers & 1) === 0; // no alt
+      !hasAccel &&
+      !hasAlt;
 
     await ctrl.cdp
       .send('Input.dispatchKeyEvent', {
@@ -672,6 +683,7 @@ export class BrowserManager extends EventEmitter {
         windowsVirtualKeyCode: event.keyCode,
         nativeVirtualKeyCode: event.keyCode,
         modifiers,
+        ...(commands ? { commands } : {}),
       })
       .catch(() => {});
   }
@@ -680,6 +692,46 @@ export class BrowserManager extends EventEmitter {
     const ctrl = this.tabs.get(tabId);
     if (!ctrl || ctrl.closing || ctrl.page.isClosed()) return;
     await ctrl.cdp.send('Input.insertText', { text }).catch(() => {});
+  }
+
+  async copySelection(tabId: string, cut = false): Promise<string> {
+    const ctrl = this.tabs.get(tabId);
+    if (!ctrl || ctrl.closing || ctrl.page.isClosed()) return '';
+    try {
+      const selected = await ctrl.page.evaluate(() => {
+        const active = document.activeElement;
+        if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
+          const start = active.selectionStart ?? 0;
+          const end = active.selectionEnd ?? 0;
+          if (end > start) {
+            return active.value.slice(start, end);
+          }
+        }
+        return window.getSelection()?.toString() || '';
+      });
+      if (cut && selected) {
+        await ctrl.cdp
+          .send('Input.dispatchKeyEvent', {
+            type: 'keyDown',
+            key: 'x',
+            code: 'KeyX',
+            modifiers: 2,
+            commands: ['cut'],
+          })
+          .catch(() => {});
+        await ctrl.cdp
+          .send('Input.dispatchKeyEvent', {
+            type: 'keyUp',
+            key: 'x',
+            code: 'KeyX',
+            modifiers: 2,
+          })
+          .catch(() => {});
+      }
+      return selected;
+    } catch {
+      return '';
+    }
   }
 
   async snapshot(tabId: string, maxLength?: number): Promise<SnapshotResult> {

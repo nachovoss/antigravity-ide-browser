@@ -597,6 +597,7 @@ export function buildWebviewHtml(initialTab: TabState): string {
     });
 
     canvas.addEventListener('mousedown', (ev) => {
+      urlInput.blur();
       canvas.focus();
       const pt = getCanvasCoords(ev);
       vscode.postMessage({
@@ -648,8 +649,25 @@ export function buildWebviewHtml(initialTab: TabState): string {
     }, { passive: false });
 
     canvas.addEventListener('keydown', (ev) => {
-      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'v') {
-        return; // let paste event handle clipboard text
+      const hasAccel = ev.ctrlKey || ev.metaKey;
+      const lower = ev.key.toLowerCase();
+      if (hasAccel && !ev.altKey && lower === 'v') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        vscode.postMessage({ type: 'request_paste' });
+        return;
+      }
+      if (hasAccel && !ev.altKey && lower === 'c') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        vscode.postMessage({ type: 'request_copy' });
+        return;
+      }
+      if (hasAccel && !ev.altKey && lower === 'x') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        vscode.postMessage({ type: 'request_cut' });
+        return;
       }
       ev.preventDefault();
       vscode.postMessage({
@@ -678,10 +696,14 @@ export function buildWebviewHtml(initialTab: TabState): string {
       });
     });
 
-    canvas.addEventListener('paste', (ev) => {
+    window.addEventListener('paste', (ev) => {
+      if (document.activeElement === urlInput) {
+        return;
+      }
       const text = ev.clipboardData?.getData('text/plain');
       if (text) {
         ev.preventDefault();
+        ev.stopPropagation();
         vscode.postMessage({ type: 'paste', text });
       }
     });
