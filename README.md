@@ -2,6 +2,8 @@
 
 Embedded, isolated Chromium browser tabs right inside **Antigravity IDE** (and **VS Code**), shared in real time with your AI coding agent via **MCP** — keeping your personal Chrome profile completely untouched.
 
+![Antigravity IDE Browser — Live editor tab shared with the coding agent](./docs/assets/hero-browser-tab.png)
+
 ---
 
 ## Why This Exists
@@ -21,6 +23,20 @@ Embedded, isolated Chromium browser tabs right inside **Antigravity IDE** (and *
   - **Activity Bar** (`Globe` icon → *Browser Tabs* sidebar view)
   - **QuickPick Tab Switcher** (`Ctrl+Alt+B` / `Cmd+Alt+B`, Editor Title globe icon, or Status Bar `Browser` button) with per-tab close (`×`) and **Close All**.
 - **18 MCP Tools + Global Rule & Skill:** Automatically teaches the Antigravity agent to prefer `ide-browser` instead of launching `/browser` on your personal Chrome.
+
+---
+
+## Screenshots
+
+### Pick Element + Console & Network DevTools Drawer
+Click **Pick** in the browser toolbar to highlight any DOM node, copy its selector, and inspect its cropped screenshot + console/network errors alongside the agent.
+
+![Pick Element and DevTools drawer](./docs/assets/devtools-pick-element.png)
+
+### Tab Switcher (`Ctrl+Alt+B`), Activity Bar Sidebar & Ephemeral Mobile Mode
+Manage all open tabs from the Activity Bar **Browser Tabs** view or `Ctrl+Alt+B` QuickPick, and test responsive layouts in cookie-isolated **Incognito** tabs.
+
+![Browser Tab switcher and Incognito Mobile viewport](./docs/assets/tab-manager-mobile.png)
 
 ---
 
